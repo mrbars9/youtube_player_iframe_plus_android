@@ -47,8 +47,7 @@ class RawYoutubePlayer extends StatefulWidget {
   _MobileYoutubePlayerState createState() => _MobileYoutubePlayerState();
 }
 
-class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
-    with WidgetsBindingObserver {
+class _MobileYoutubePlayerState extends State<RawYoutubePlayer> with WidgetsBindingObserver {
   late final YoutubePlayerController controller;
   late final Completer<InAppWebViewController> _webController;
   PlayerState? _cachedPlayerState;
@@ -69,8 +68,7 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.resumed:
-        if (_cachedPlayerState != null &&
-            _cachedPlayerState == PlayerState.playing) {
+        if (_cachedPlayerState != null && _cachedPlayerState == PlayerState.playing) {
           controller.play();
         }
         break;
@@ -90,7 +88,7 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
       key: ValueKey(controller.hashCode),
       initialData: InAppWebViewInitialData(
         data: player,
-        baseUrl:  WebUri.uri(_baseUrl),
+        baseUrl: WebUri.uri(_baseUrl),
         encoding: 'utf-8',
         mimeType: 'text/html',
       ),
@@ -145,9 +143,7 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
 
   Uri get _baseUrl {
     return Uri.parse(
-      controller.params.privacyEnhanced
-          ? 'https://www.youtube-nocookie.com'
-          : 'https://www.youtube.com',
+      controller.params.privacyEnhanced ? 'https://www.youtube-nocookie.com' : 'https://www.youtube.com',
     );
   }
 
@@ -164,8 +160,15 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
   }
 
   Future<void> _callMethod(String methodName) async {
+    // dispose-guard: WebView, await askısı sırasında dispose edilmiş olabilir →
+    // dispose sonrası evaluateJavascript "used after being disposed" crash'i
+    // veriyordu (auto-advance/churn ile tetikleniyordu). Güvenli şekilde yut.
+    if (!mounted) return;
     final webController = await _webController.future;
-    webController.evaluateJavascript(source: methodName);
+    if (!mounted) return;
+    try {
+      await webController.evaluateJavascript(source: methodName);
+    } catch (_) {}
   }
 
   void _addHandlers(InAppWebViewController webController) {
@@ -275,7 +278,13 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
       featureName = 'social';
     } else if (params.containsKey('feature')) {
       featureName = params['feature'];
-    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+    } else if (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android) {
+      // iOS'ta zaten ALLOW vardı; Android'de bu erken-ALLOW YOKTU → facebook/twitter
+      // veya `feature` paramı taşımayan tüm navigasyonlar (YouTube embed iframe'i,
+      // googlevideo videoplayback, iç yönlendirmeler) aşağıda CANCEL ediliyordu →
+      // player auth tamamlanamıyor → Error 150 (sameAsNotEmbeddable) + videoplayback
+      // onReceivedError. Android'i de iOS ile aynı şekilde ALLOW'a dahil et.
+      // (Sosyal/feature dalları yukarıda yakalandığı için "tarayıcıda aç" davranışı korunur.)
       return NavigationActionPolicy.ALLOW;
     }
 
@@ -350,5 +359,9 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer>
 
   String get userAgent => controller.params.desktopMode
       ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/77.0.3865.90 Safari/537.36'
+      // [150-fix denemesi] UA spoof'u geri alındı: sahte "Chrome/120" UA, Sec-CH-UA'nın
+      // bildirdiği gerçek WebView sürümü (v149) ile ÇELİŞİYORDU → ek bot/spoof sinyali.
+      // iOS ile birebir aynı davranış için boş UA (WebView varsayılanı). Bu test
+      // saf olarak origin/widget_referrer/referrerpolicy etkisini ölçer.
       : '';
 }

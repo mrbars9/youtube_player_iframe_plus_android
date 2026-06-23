@@ -16,24 +16,27 @@ String youtubeIFrameTag(YoutubePlayerController controller) {
     'cc_load_policy': _boolean(controller.params.enableCaption),
     'cc_lang_pref': controller.params.captionLanguage,
     'start': '${controller.params.startAt.inSeconds}',
-    if (controller.params.endAt != null)
-      'end': '${controller.params.endAt!.inSeconds}',
+    if (controller.params.endAt != null) 'end': '${controller.params.endAt!.inSeconds}',
     'disablekb': _boolean(!controller.params.enableKeyboard),
     'color': controller.params.color,
     'hl': controller.params.interfaceLanguage,
     'loop': _boolean(controller.params.loop),
-    if (controller.params.playlist.isNotEmpty)
-      'playlist': '${controller.params.playlist.join(',')}'
+    if (controller.params.playlist.isNotEmpty) 'playlist': '${controller.params.playlist.join(',')}'
   };
-  final youtubeAuthority = controller.params.privacyEnhanced
-      ? 'www.youtube-nocookie.com'
-      : 'www.youtube.com';
+  final youtubeAuthority = controller.params.privacyEnhanced ? 'www.youtube-nocookie.com' : 'www.youtube.com';
+  // [150-fix denemesi] Android'de loadDataWithBaseURL origin doğrulaması için
+  // origin + widget_referrer'ı SAYFA origin'iyle (WebView baseUrl) BİREBİR eşle.
+  // (Eski muslimassistant değeri yanlıştı; sayfa origin'i youtube-nocookie idi.)
+  final embedOrigin = 'https://$youtubeAuthority';
+  params['origin'] = embedOrigin;
+  params['widget_referrer'] = embedOrigin;
   final sourceUri = Uri.https(
     youtubeAuthority,
     'embed/${controller.initialVideoId}',
     params,
   );
-  return '<iframe id="player" type="text/html"'
+  // referrerpolicy: WebView'in YouTube'a geçerli origin header'ı göndermesini sağlar.
+  return '<iframe id="player" type="text/html" referrerpolicy="strict-origin-when-cross-origin"'
       ' style="position:absolute; top:0px; left:0px; bottom:0px; right:10px;'
       ' width:100%; height:100%; border:none; margin:0; padding:0; overflow:hidden; z-index:999999;"'
       ' src="$sourceUri" frameborder="0" allowfullscreen></iframe>';

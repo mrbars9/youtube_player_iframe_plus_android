@@ -45,8 +45,7 @@ class YoutubePlayerController {
   /// Called when player exits fullscreen.
   VoidCallback? onExitFullscreen;
 
-  final StreamController<YoutubePlayerValue> _controller =
-      StreamController.broadcast();
+  final StreamController<YoutubePlayerValue> _controller = StreamController.broadcast();
 
   YoutubePlayerValue _value = YoutubePlayerValue();
 
@@ -132,14 +131,18 @@ class YoutubePlayerController {
   ///
   /// [startAt] & [endAt] parameter accepts a [Duration].
   /// If specified, then the video will (start from the closest keyframe to the specified time / end at the specified time).
-  void load(String videoId,
-      {Duration startAt = Duration.zero, Duration? endAt}) {
+  void load(String videoId, {Duration startAt = Duration.zero, Duration? endAt}) {
     var loadParams = 'videoId:"$videoId",startSeconds:${startAt.inSeconds}';
     if (endAt != null && endAt > startAt) {
       loadParams += ',endSeconds:${endAt.inSeconds}';
     }
     _updateId(videoId);
-    if (_value.hasError) {
+    // `_updateId` cleared-error değerini broadcast stream'e iter ama `_value`
+    // alanı ASENKRON güncellenir → burada `_value.hasError` BAYAT değeri (önceki
+    // cold-start 150) görür ve yanlışlıkla pause() çağırıp loadById'i hiç
+    // çalıştırmazdı (advance sonrası yeni yayın yüklenmiyordu). Geçerliliğe
+    // doğrudan yeni videoId'den bak.
+    if (videoId.length != 11) {
       pause();
     } else {
       invokeJavascript('loadById({$loadParams})');
@@ -154,8 +157,7 @@ class YoutubePlayerController {
   ///
   /// [startAt] & [endAt] parameter accepts a [Duration].
   /// If specified, then the video will (start from the closest keyframe to the specified time / end at the specified time).
-  void cue(String videoId,
-      {Duration startAt = Duration.zero, Duration? endAt}) {
+  void cue(String videoId, {Duration startAt = Duration.zero, Duration? endAt}) {
     var cueParams = 'videoId:"$videoId",startSeconds:${startAt.inSeconds}';
     if (endAt != null && endAt > startAt) {
       cueParams += ',endSeconds:${endAt.inSeconds}';
@@ -183,8 +185,7 @@ class YoutubePlayerController {
     int startAt = 0,
     int index = 0,
   }) {
-    var loadParams =
-        'list:"$list",listType:"$listType",index:$index,startSeconds:$startAt';
+    var loadParams = 'list:"$list",listType:"$listType",index:$index,startSeconds:$startAt';
     invokeJavascript('loadPlaylist({$loadParams})');
   }
 
@@ -204,8 +205,7 @@ class YoutubePlayerController {
     int startAt = 0,
     int index = 0,
   }) {
-    var cueParams =
-        'list:"$list",listType:"$listType",index:$index,startSeconds:$startAt';
+    var cueParams = 'list:"$list",listType:"$listType",index:$index,startSeconds:$startAt';
     invokeJavascript('cuePlaylist({$cueParams})');
   }
 
@@ -245,12 +245,10 @@ class YoutubePlayerController {
   }
 
   /// Sets the size in pixels of the player.
-  void setSize(Size size) =>
-      invokeJavascript('setSize(${size.width}, ${size.height})');
+  void setSize(Size size) => invokeJavascript('setSize(${size.width}, ${size.height})');
 
   /// Sets the playback speed for the video.
-  void setPlaybackRate(double rate) =>
-      invokeJavascript('setPlaybackRate($rate)');
+  void setPlaybackRate(double rate) => invokeJavascript('setPlaybackRate($rate)');
 
   /// This function indicates whether the video player should continuously play a playlist
   /// or if it should stop playing after the last video in the playlist ends.
