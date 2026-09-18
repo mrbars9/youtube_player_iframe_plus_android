@@ -17,6 +17,7 @@ import '../enums/youtube_error.dart';
 import '../helpers/player_fragments.dart';
 import '../meta_data.dart';
 import '../player_value.dart';
+import '../nav_diagnostic.dart';
 
 /// A youtube player widget which interacts with the underlying webview inorder to play YouTube videos.
 ///
@@ -273,6 +274,33 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer> with WidgetsBind
     final params = uri.queryParameters;
     final host = uri.host;
 
+    youtubePlayerNavDiagnostic?.call(
+      '[E9-nav] host=$host mainFrame=${action.isForMainFrame} '
+      'gesture=${action.hasGesture} type=${action.navigationType} url=$uri',
+    );
+
+    // ── E9 (18 Eyl 2026) · ClickUp 123z74btt34, kabul kriteri 1 ──────────────
+    // Gomulu player'dan DISA cikan YouTube baglantilari (logo, "YouTube'da izle",
+    // kanal adi) WebView icinde acilmayacak; harici uygulamaya/tarayiciya gidecek.
+    // Aksi halde App Store age-rating anketindeki "kisitlanmamis web erisimi"
+    // sorusunun durust cevabi "evet" olur ve rating en ust banda cikar.
+    //
+    // OLCULDU - neden tam olarak bu kosul:
+    //  - Embed iframe `privacyEnhanced: true` yuzunden `www.youtube-nocookie.com`
+    //    authority'sinden yukleniyor (player_fragments.dart) -> bu filtreye TAKILMAZ,
+    //    player auth'u bozulmaz, Error 150 geri gelmez.
+    //  - `navigationType` yalniz iOS/macOS/Windows'ta dolu (platform_interface
+    //    navigation_action.dart) -> Android'de null. Android'de `isForMainFrame`
+    //    kullaniliyor: player'in kendi trafigi alt cerceve/XHR, ana cerceve degil.
+    //  - `LaunchMode.externalApplication` SART: varsayilan `platformDefault` http(s)
+    //    URL'i iOS'ta SFSafariViewController, Android'de Custom Tabs ile UYGULAMA
+    //    ICINDE aciyor; task in-app browser'i acikca yasakliyor.
+    if (_isYoutubeDestination(host) &&
+        (action.isForMainFrame || action.navigationType == NavigationType.LINK_ACTIVATED)) {
+      url_launcher.launchUrl(uri, mode: url_launcher.LaunchMode.externalApplication);
+      return NavigationActionPolicy.CANCEL;
+    }
+
     String? featureName;
     if (host.contains('facebook') || uri.host.contains('twitter')) {
       featureName = 'social';
@@ -298,7 +326,7 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer> with WidgetsBind
       case 'emb_logo':
       case 'social':
       case 'wl_button':
-        url_launcher.launchUrl(uri);
+        url_launcher.launchUrl(uri, mode: url_launcher.LaunchMode.externalApplication);
         break;
     }
 
@@ -364,4 +392,15 @@ class _MobileYoutubePlayerState extends State<RawYoutubePlayer> with WidgetsBind
       // iOS ile birebir aynı davranış için boş UA (WebView varsayılanı). Bu test
       // saf olarak origin/widget_referrer/referrerpolicy etkisini ölçer.
       : '';
+}
+
+/// E9: `youtube.com` / `youtu.be` ve alt alan adlari.
+/// `youtube-nocookie.com` BILEREK disarida - gomulu player'in kendi kaynagi oradan
+/// yukleniyor; buraya alinirsa player acilmaz (Error 150).
+bool _isYoutubeDestination(String host) {
+  final h = host.toLowerCase();
+  return h == 'youtube.com' ||
+      h.endsWith('.youtube.com') ||
+      h == 'youtu.be' ||
+      h.endsWith('.youtu.be');
 }

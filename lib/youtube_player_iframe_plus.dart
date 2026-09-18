@@ -20,6 +20,7 @@ export 'src/enums/thumbnail_quality.dart';
 export 'src/enums/youtube_error.dart';
 export 'src/helpers/youtube_value_builder.dart';
 export 'src/helpers/youtube_value_provider.dart';
+export 'src/nav_diagnostic.dart';
 export 'src/meta_data.dart';
 export 'src/player_params.dart';
 
